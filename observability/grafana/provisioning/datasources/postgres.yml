@@ -1,0 +1,15 @@
+apiVersion: 1
+datasources:
+  - name: TelemetryPostgres
+    type: postgres
+    uid: telemetry-pg-uid
+    access: proxy
+    url: postgres-db:5432
+    user: telemetry_user
+    secureJsonData:
+      password: telemetry_pass
+    jsonData:
+      database: telemetry_db
+      sslmode: disable
+      postgresVersion: 1600
+    isDefault: true

@@ -1,0 +1,63 @@
+{
+  "title": "IoT Edge Telemetry & Sandbox Observability",
+  "uid": "iot-telemetry-main",
+  "timezone": "browser",
+  "refresh": "5s",
+  "schemaVersion": 38,
+  "panels": [
+    {
+      "id": 1,
+      "title": "Validated Events Count",
+      "type": "stat",
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "telemetry-pg-uid" },
+      "targets": [{ "rawSql": "SELECT COUNT(*) AS validated FROM validated_telemetry;", "format": "table" }]
+    },
+    {
+      "id": 2,
+      "title": "DLQ Anomalies Caught",
+      "type": "stat",
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "telemetry-pg-uid" },
+      "targets": [{ "rawSql": "SELECT COUNT(*) AS anomalies FROM telemetry_anomalies;", "format": "table" }]
+    },
+    {
+      "id": 3,
+      "title": "Avg Sandbox Execution (ms)",
+      "type": "stat",
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "telemetry-pg-uid" },
+      "targets": [{ "rawSql": "SELECT ROUND(AVG(execution_ms)::numeric, 1) AS avg_ms FROM validated_telemetry;", "format": "table" }]
+    },
+    {
+      "id": 4,
+      "title": "Active Edge Devices",
+      "type": "stat",
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "telemetry-pg-uid" },
+      "targets": [{ "rawSql": "SELECT COUNT(DISTINCT device_id) AS devices FROM validated_telemetry;", "format": "table" }]
+    },
+    {
+      "id": 5,
+      "title": "Live Temperature Stream by Device (°C)",
+      "type": "timeseries",
+      "gridPos": { "h": 9, "w": 14, "x": 0, "y": 5 },
+      "datasource": { "type": "postgres", "uid": "telemetry-pg-uid" },
+      "targets": [{
+        "rawSql": "SELECT recorded_at AS time, device_id AS metric, temperature_c AS value FROM validated_telemetry ORDER BY recorded_at ASC;",
+        "format": "time_series"
+      }]
+    },
+    {
+      "id": 6,
+      "title": "Recent Sandbox Rejections & Security Blocks (DLQ)",
+      "type": "table",
+      "gridPos": { "h": 9, "w": 10, "x": 14, "y": 5 },
+      "datasource": { "type": "postgres", "uid": "telemetry-pg-uid" },
+      "targets": [{
+        "rawSql": "SELECT device_id, status, reason, ROUND(execution_ms::numeric, 1) AS ms FROM telemetry_anomalies ORDER BY processed_at DESC LIMIT 10;",
+        "format": "table"
+      }]
+    }
+  ]
+}
