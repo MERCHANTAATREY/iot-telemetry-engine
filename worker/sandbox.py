@@ -55,6 +55,8 @@ class DockerSandboxRunner:
                 pids_limit=32,
                 read_only=True,
                 cap_drop=["ALL"],
+                user="65534:65534",
+                security_opt=["no-new-privileges"],
             )
 
             exit_status = container.wait(timeout=self.timeout_sec)

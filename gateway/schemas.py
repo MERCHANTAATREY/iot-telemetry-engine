@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Any, Dict
 from uuid import UUID, uuid4
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class SensorReadings(BaseModel):
@@ -52,23 +52,10 @@ class TelemetryEvent(BaseModel):
         description="UTC ISO-8601 ingestion timestamp.",
     )
     readings: SensorReadings
-    validation_rule_script: str = Field(
-        default="assert readings['temperature_c'] < 85.0, 'Thermal threshold exceeded'",
-        min_length=1,
-        max_length=5000,
-        description="Custom Python rule executed inside an isolated sandbox container.",
-    )
     metadata: Dict[str, Any] = Field(
         default_factory=dict,
         description="Optional edge firmware or gateway metadata.",
     )
-
-    @field_validator("validation_rule_script")
-    @classmethod
-    def prevent_blank_script(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("validation_rule_script cannot be blank.")
-        return value
 
 
 class IngestionReceipt(BaseModel):

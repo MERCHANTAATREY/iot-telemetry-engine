@@ -7,7 +7,7 @@ datasources:
     url: postgres-db:5432
     user: telemetry_user
     secureJsonData:
-      password: telemetry_pass
+      password: $POSTGRES_PASSWORD
     jsonData:
       database: telemetry_db
       sslmode: disable

@@ -11,11 +11,11 @@ services:
   kafka-broker:
     image: confluentinc/cp-kafka:7.5.0
     container_name: iot-kafka-broker
+    restart: unless-stopped
     networks:
       - telemetry_net
     ports:
-      - "9092:9092"
-      - "29092:29092"
+      - "127.0.0.1:9092:9092"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: 'broker,controller'
@@ -39,13 +39,14 @@ services:
   postgres-db:
     image: postgres:16-alpine
     container_name: iot-postgres-db
+    restart: unless-stopped
     networks:
       - telemetry_net
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_USER: 'telemetry_user'
-      POSTGRES_PASSWORD: 'telemetry_pass'
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
       POSTGRES_DB: 'telemetry_db'
     volumes:
       - pg_data:/var/lib/postgresql/data
@@ -61,10 +62,11 @@ services:
       context: ./gateway
       dockerfile: Dockerfile
     container_name: iot-ingestion-api
+    restart: unless-stopped
     networks:
       - telemetry_net
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       KAFKA_BOOTSTRAP_SERVERS: 'kafka-broker:29092'
       KAFKA_RAW_TOPIC: 'telemetry-raw'
@@ -72,14 +74,13 @@ services:
     depends_on:
       kafka-broker:
         condition: service_healthy
-    volumes:
-      - ./gateway:/app
 
   sandbox-worker:
     build:
       context: ./worker
       dockerfile: Dockerfile
     container_name: iot-sandbox-worker
+    restart: unless-stopped
     networks:
       - telemetry_net
     environment:
@@ -89,7 +90,7 @@ services:
       KAFKA_DLQ_TOPIC: 'telemetry-dlq'
       KAFKA_CONSUMER_GROUP: 'telemetry-sandbox-workers'
       SANDBOX_TIMEOUT_SEC: '5'
-      DATABASE_URL: 'postgresql://telemetry_user:telemetry_pass@postgres-db:5432/telemetry_db'
+      DATABASE_URL: 'postgresql://telemetry_user:${POSTGRES_PASSWORD:?copy .env.example to .env}@postgres-db:5432/telemetry_db'
       LOG_LEVEL: 'INFO'
     depends_on:
       kafka-broker:
@@ -97,21 +98,21 @@ services:
       postgres-db:
         condition: service_healthy
     volumes:
-      - ./worker:/app
       - /var/run/docker.sock:/var/run/docker.sock
 
   grafana:
     image: grafana/grafana:11.1.0
     container_name: iot-grafana
+    restart: unless-stopped
     networks:
       - telemetry_net
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       GF_SECURITY_ADMIN_USER: 'admin'
-      GF_SECURITY_ADMIN_PASSWORD: 'admin'
-      GF_AUTH_ANONYMOUS_ENABLED: 'true'
-      GF_AUTH_ANONYMOUS_ORG_ROLE: 'Viewer'
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?copy .env.example to .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
     depends_on:
       postgres-db:
         condition: service_healthy

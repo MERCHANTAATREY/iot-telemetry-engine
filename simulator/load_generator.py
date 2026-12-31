@@ -19,22 +19,18 @@ DEVICES = [
 def build_telemetry_payload(index: int) -> dict:
     device_id, zone = random.choice(DEVICES)
     scenario = random.choices(
-        ["normal", "thermal_anomaly", "voltage_drop", "malicious_network"],
-        weights=[70, 15, 10, 5],
+        ["normal", "thermal_anomaly", "voltage_drop"],
+        weights=[70, 18, 12],
         k=1,
     )[0]
 
     temp = round(random.uniform(55.0, 78.0), 2)
     vib = round(random.uniform(80.0, 160.0), 2)
     volt = round(random.uniform(225.0, 242.0), 2)
-    rule = "assert readings['temperature_c'] < 85.0 and 210.0 <= readings['voltage_v'] <= 250.0, 'Operating threshold violated'"
-
     if scenario == "thermal_anomaly":
         temp = round(random.uniform(92.0, 145.0), 2)
     elif scenario == "voltage_drop":
         volt = round(random.uniform(165.0, 195.0), 2)
-    elif scenario == "malicious_network":
-        rule = "import socket; socket.create_connection(('8.8.8.8', 53), timeout=1)"
 
     return {
         "device_id": device_id,
@@ -44,7 +40,6 @@ def build_telemetry_payload(index: int) -> dict:
             "vibration_hz": vib,
             "voltage_v": volt,
         },
-        "validation_rule_script": rule,
         "metadata": {
             "batch_seq": index,
             "scenario_tag": scenario,
@@ -73,7 +68,11 @@ async def run_simulation(total_events: int = 30, concurrency: int = 5) -> None:
         nonlocal success_count
         async with semaphore:
             payload = build_telemetry_payload(idx)
-            status_code = await asyncio.to_thread(send_sync, payload)
+            try:
+                status_code = await asyncio.to_thread(send_sync, payload)
+            except OSError as exc:  # includes HTTP errors and refused connections
+                print(f"Event {idx} failed: {exc}")
+                return
             if status_code == 202:
                 success_count += 1
 
