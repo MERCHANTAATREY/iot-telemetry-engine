@@ -3,10 +3,12 @@ import json
 import logging
 import os
 import signal
-from datetime import datetime, timezone
 
+import asyncpg
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
+from aiokafka.errors import CommitFailedError, IllegalStateError
 from db_sink import PostgresTelemetrySink
+from processor import Processor, process_batch
 from sandbox import DockerSandboxRunner
 
 logging.basicConfig(
@@ -37,7 +39,6 @@ async def run_worker() -> None:
         RAW_TOPIC,
         bootstrap_servers=KAFKA_BOOTSTRAP_SERVERS,
         group_id=CONSUMER_GROUP,
-        value_deserializer=lambda m: json.loads(m.decode("utf-8")),
         auto_offset_reset="earliest",
         enable_auto_commit=False,
     )
@@ -63,50 +64,25 @@ async def run_worker() -> None:
         DLQ_TOPIC,
     )
 
+    processor = Processor(
+        sandbox,
+        producer,
+        db_sink,
+        VALIDATED_TOPIC,
+        DLQ_TOPIC,
+        poison_errors=(asyncpg.exceptions.DataError,),
+    )
+
     try:
         while not stop_event.is_set():
             records = await consumer.getmany(timeout_ms=1000, max_records=10)
-            for _tp, messages in records.items():
-                for msg in messages:
-                    event = msg.value
-                    event_id = event.get("event_id", "unknown")
-                    device_id = event.get("device_id", "unknown")
-                    readings = event.get("readings", {})
-                    rule_script = event.get("validation_rule_script", "")
-
-                    logger.info("Sandboxing event_id=%s | device=%s", event_id, device_id)
-
-                    sandbox_result = await asyncio.to_thread(
-                        sandbox.execute_rule, readings, rule_script
-                    )
-
-                    enriched_event = {
-                        **event,
-                        "processed_at": datetime.now(timezone.utc).isoformat(),
-                        "sandbox_result": sandbox_result,
-                    }
-
-                    target_topic = (
-                        VALIDATED_TOPIC
-                        if sandbox_result.get("status") == "validated"
-                        else DLQ_TOPIC
-                    )
-
-                    await producer.send_and_wait(
-                        topic=target_topic,
-                        key=device_id,
-                        value=enriched_event,
-                    )
-                    await db_sink.persist_event(enriched_event)
-                    await consumer.commit()
-
-                    logger.info(
-                        "Persisted & routed event_id=%s -> %s (status=%s, time=%sms)",
-                        event_id,
-                        target_topic,
-                        sandbox_result.get("status"),
-                        sandbox_result.get("execution_ms"),
-                    )
+            await process_batch(
+                records,
+                consumer,
+                processor,
+                stop_event,
+                commit_errors=(CommitFailedError, IllegalStateError),
+            )
     finally:
         logger.info("Shutting down worker resources gracefully...")
         await consumer.stop()

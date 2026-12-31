@@ -63,3 +63,19 @@ def test_sandbox_kills_infinite_loop():
     runner = DockerSandboxRunner(timeout_sec=2)
     res = runner.execute_rule({}, "while True: pass")
     assert res["status"] == "timeout"
+
+
+def test_rejects_client_supplied_rule():
+    with pytest.raises(ValidationError):
+        TelemetryEvent(
+            device_id="turbine-test-01",
+            facility_zone="zone-A",
+            readings={"temperature_c": 140.0, "vibration_hz": 120.0, "voltage_v": 230.0},
+            validation_rule_script="raise SystemExit(0)",
+        )
+
+
+def test_sandbox_runs_as_non_root():
+    runner = DockerSandboxRunner(timeout_sec=3)
+    res = runner.execute_rule({}, "import os; assert os.getuid() == 65534")
+    assert res["status"] == "validated"

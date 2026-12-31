@@ -1,4 +1,4 @@
-name: Enterprise Telemetry Pipeline CI
+name: Telemetry Pipeline CI
 
 on:
   push:
@@ -26,6 +26,9 @@ jobs:
           pip install -r worker/requirements.txt
           pip install pytest==8.3.3
 
+      - name: Create local environment file
+        run: cp .env.example .env
+
       - name: Validate Docker Compose configuration
         run: docker compose config --quiet
 
@@ -34,3 +37,11 @@ jobs:
 
       - name: Run Automated Pytest & Sandbox Security Suite
         run: pytest -v
+
+      - name: End-to-end check
+        run: bash scripts/e2e_check.sh
+
+      - name: Anomaly detection experiment
+        run: |
+          pip install -r ml/requirements.txt
+          python ml/anomaly_experiment.py
